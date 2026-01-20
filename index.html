@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>单词拼写 (移动版)</title>
+    <style>
+        :root {
+            --primary: #007aff; /* iOS Blue */
+            --bg: #f2f2f7;
+            --card-bg: #ffffff;
+            --text: #1c1c1e;
+            --danger: #ff3b30;
+            --success: #34c759;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 15px;
+            display: flex;
+            justify-content: center;
+            /* 防止iOS点击高亮 */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px; /* 适配平板和手机 */
+            background: transparent;
+        }
+
+        h2 { text-align: center; margin-bottom: 20px; font-weight: 600; }
+
+        /* 卡片样式 */
+        .card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+
+        /* 输入框区域 */
+        textarea {
+            width: 100%;
+            height: 120px;
+            padding: 12px;
+            border: 1px solid #c6c6c8;
+            border-radius: 12px;
+            font-size: 16px;
+            box-sizing: border-box;
+            -webkit-appearance: none; /* 移除iOS默认阴影 */
+        }
+
+        /* 按钮通用样式 */
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 14px 20px;
+            border-radius: 12px;
+            font-size: 17px;
+            font-weight: 600;
+            width: 100%; /* 移动端默认全宽 */
+            margin-top: 10px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:active { opacity: 0.7; }
+        
+        .btn-group { display: flex; gap: 10px; margin-top: 10px; }
+        .btn-group button { width: 50%; margin-top: 0; }
+        
+        .btn-outline {
+            background-color: transparent;
+            border: 2px solid var(--primary);
+            color: var(--primary);
+        }
+        .btn-danger { background-color: var(--danger); }
+        .btn-secondary { background-color: #8e8e93; }
+
+        /* 游戏区域 */
+        .word-card {
+            text-align: center;
+            font-size: 1.3em;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 15px;
+            font-size: 20px;
+            text-align: center;
+            border: 2px solid #ddd;
+            border-radius: 12px;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+            /* 关键：禁用移动端自动功能 */
+            text-transform: lowercase; 
+        }
+        input[type="text"]:focus {
+            border-color: var(--primary);
+            outline: none;
+        }
+
+        /* 状态反馈 */
+        #feedback {
+            text-align: center;
+            height: 24px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        /* 统计栏 */
+        .stats-bar {
+            display: flex;
+            justify-content: space-between;
+            color: #8e8e93;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        /* 隐藏类 */
+        .hidden { display: none; }
+
+        /* 结果列表 */
+        .result-item {
+            border-bottom: 1px solid #eee;
+            padding: 10px 0;
+            font-size: 14px;
+        }
+        .result-item:last-child { border-bottom: none; }
+        .word-highlight { color: var(--danger); font-weight: bold; }
+        
+        /* 存储状态显示 */
+        #storage-status {
+            text-align: center;
+            font-size: 0.9em;
+            color: #666;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 id="page-title">单词拼写</h2>
+
+    <!-- 1. 首页/设置页 -->
+    <div id="setup-page">
+        <div class="card">
+            <label style="font-weight:bold; display:block; margin-bottom:10px;">输入新单词:</label>
+            <textarea id="raw-input" placeholder="粘贴内容到这里...
+This is noun, a fruit.
+The word is 'apple', spelled a p p l e."></textarea>
+            <button onclick="processInput()">开始新测试</button>
+        </div>
+
+        <!-- 归档管理卡片 -->
+        <div class="card" style="text-align: center;">
+            <div style="font-weight:bold; margin-bottom:10px;">错题本管理</div>
+            <div id="storage-status">正在读取...</div>
+            
+            <div class="btn-group">
+                <button onclick="startReview()" class="btn-outline">复习错题</button>
+                <button onclick="clearStorage()" class="btn-danger" style="background:transparent; color:var(--danger); border:1px solid var(--danger);">清空</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 游戏页 -->
+    <div id="game-page" class="hidden">
+        <div class="stats-bar">
+            <span id="progress-text">1/10</span>
+            <span id="mode-text">模式: 新词</span>
+        </div>
+
+        <div class="card">
+            <div id="word-info" class="word-card">...</div>
+            <div id="feedback"></div>
+
+            <!-- 必须关闭 autocapitalize 以防首字母大写干扰拼写 -->
+            <input type="text" id="user-answer" placeholder="输入拼写" 
+                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+            
+            <div class="btn-group">
+                <button onclick="speakCurrent()" class="btn-secondary" style="width:30%">🔊</button>
+                <button onclick="checkAnswer()" style="width:70%">提交</button>
+            </div>
+        </div>
+        
+        <div style="text-align: center;">
+            <button onclick="quitGame()" style="background:transparent; color:#8e8e93; width: auto; font-size: 14px;">退出测试</button>
+        </div>
+    </div>
+
+    <!-- 3. 结算页 -->
+    <div id="result-page" class="hidden">
+        <div class="card">
+            <h3 style="text-align:center; margin-top:0;">测试结束</h3>
+            <div id="result-msg" style="text-align:center; margin-bottom:15px;"></div>
+            <div id="result-list" style="max-height: 300px; overflow-y: auto;"></div>
+        </div>
+        
+        <button onclick="goHome()">返回首页</button>
+    </div>
+</div>
+
+<script>
+    // --- 数据存储键名 ---
+    const STORAGE_KEY = 'spelling_game_archive_v1';
+    
+    // --- 全局变量 ---
+    let currentQueue = []; // 当前测试队列
+    let currentIndex = 0;
+    let currentIncorrect = []; // 本轮错误
+    let attemptCount = 0;
+    let isReviewMode = false;
+    
+    const synth = window.speechSynthesis;
+
+    // --- 初始化 ---
+    window.onload = function() {
+        updateStorageStatus();
+    };
+
+    // --- 核心逻辑：输入解析 ---
+    function processInput() {
+        const text = document.getElementById('raw-input').value.trim();
+        if (!text) {
+            alert("请先粘贴单词文本！");
+            return;
+        }
+
+        const parsedData = parseText(text);
+        if (parsedData.length > 0) {
+            startTest(parsedData, false);
+        } else {
+            alert("无法解析格式。请确保格式如：\nThis is noun, meaning.\nThe word is 'word', spelled w o r d.");
+        }
+    }
+
+    function parseText(text) {
+        let results = [];
+        const lines = text.split('\n');
+        
+        for (let i = 0; i < lines.length; i++) {
+            let line = lines[i].trim();
+            if (line.startsWith("This is")) {
+                try {
+                    // 解析第一行
+                    let parts = line.split("This is ")[1];
+                    let commaIndex = parts.indexOf(",");
+                    if (commaIndex === -1) continue;
+                    
+                    let pos = parts.substring(0, commaIndex).trim();
+                    let meaning = parts.substring(commaIndex + 1).trim();
+
+                    // 解析第二行
+                    if (i + 1 < lines.length) {
+                        let nextLine = lines[i+1].trim();
+                        if (nextLine.startsWith("The word is")) {
+                            let wordMatch = nextLine.match(/'(.*?)'/);
+                            let spellMatch = nextLine.match(/spelled (.*)/);
+
+                            if (wordMatch && spellMatch) {
+                                let word = wordMatch[1].trim();
+                                let rawSpelled = spellMatch[1].replace(/\./g, "").trim();
+                                let cleanSpelled = rawSpelled.replace(/\s+/g, ""); 
+                                
+                                results.push({
+                                    pos: pos,
+                                    meaning: meaning,
+                                    word: word,
+                                    spelledRaw: rawSpelled,
+                                    spelledClean: cleanSpelled,
+                                    id: word + "_" + Date.now() // 简单的唯一ID
+                                });
+                                i++; 
+                            }
+                        }
+                    }
+                } catch (e) { console.error(e); }
+            }
+        }
+        return results;
+    }
+
+    // --- 游戏流程控制 ---
+    function startTest(data, reviewMode) {
+        if (data.length === 0) {
+            alert("没有单词可供测试！");
+            return;
+        }
+        
+        currentQueue = data;
+        isReviewMode = reviewMode;
+        currentIndex = 0;
+        currentIncorrect = [];
+        attemptCount = 0;
+
+        // UI 切换
+        document.getElementById('setup-page').classList.add('hidden');
+        document.getElementById('result-page').classList.add('hidden');
+        document.getElementById('game-page').classList.remove('hidden');
+        document.getElementById('mode-text').innerText = reviewMode ? "模式: 复习错题" : "模式: 新词测试";
+
+        loadCurrentWord();
+    }
+
+    function loadCurrentWord() {
+        if (currentIndex >= currentQueue.length) {
+            finishTest();
+            return;
+        }
+
+        const item = currentQueue[currentIndex];
+        document.getElementById('progress-text').innerText = `${currentIndex + 1} / ${currentQueue.length}`;
+        
+        // 显示提示
+        const infoText = `This is ${item.pos}, ${item.meaning}`;
+        document.getElementById('word-info').innerText = infoText;
+        
+        // 重置输入
+        const input = document.getElementById('user-answer');
+        input.value = '';
+        document.getElementById('feedback').innerText = '';
+        attemptCount = 0;
+
+        // 自动聚焦 (移动端有时不自动弹键盘体验更好，这里设为聚焦但不强制)
+        input.focus();
+        
+        // 播放声音 (iOS需要用户交互后才能播放，所以这里可能第一下不响，依靠按钮补救)
+        speak(infoText);
+    }
+
+    function speak(text) {
+        if (synth.speaking) synth.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US';
+        u.rate = 0.85; // 稍慢语速
+        synth.speak(u);
+    }
+    
+    function speakCurrent() {
+        const text = document.getElementById('word-info').innerText;
+        speak(text);
+    }
+
+    function checkAnswer() {
+        const input = document.getElementById('user-answer');
+        const userVal = input.value.trim().toLowerCase().replace(/\s+/g, ""); // 去空格
+        const correctVal = currentQueue[currentIndex].spelledClean.toLowerCase();
+        const feedback = document.getElementById('feedback');
+
+        if (userVal === correctVal) {
+            // 正确
+            feedback.innerText = "✅ 正确!";
+            feedback.style.color = "var(--success)";
+            setTimeout(() => {
+                currentIndex++;
+                loadCurrentWord();
+            }, 600); // 稍微延迟跳下一题
+        } else {
+            // 错误
+            attemptCount++;
+            if (attemptCount < 2) {
+                feedback.innerText = "⚠️ 拼写错误，请重试";
+                feedback.style.color = "#ff9500";
+                input.value = ''; // 清空方便重输
+                input.focus();
+            } else {
+                // 两次错误，记录并显示答案
+                const item = currentQueue[currentIndex];
+                currentIncorrect.push(item);
+                
+                alert(`正确答案: ${item.word}\n拼写: ${item.spelledRaw}`);
+                
+                // 如果是新词模式，保存到本地缓存
+                if (!isReviewMode) {
+                    saveToLocalStorage(item);
+                }
+
+                currentIndex++;
+                loadCurrentWord();
+            }
+        }
+    }
+
+    // --- 结算与归档 ---
+    function finishTest() {
+        document.getElementById('game-page').classList.add('hidden');
+        document.getElementById('result-page').classList.remove('hidden');
+
+        const msg = document.getElementById('result-msg');
+        const list = document.getElementById('result-list');
+        list.innerHTML = '';
+
+        if (currentIncorrect.length === 0) {
+            msg.innerHTML = '<h3 style="color:var(--success)">🎉 全对！</h3>';
+            if(isReviewMode) {
+                 msg.innerHTML += '<p>复习完成，继续保持！</p>';
+            }
+        } else {
+            msg.innerHTML = `<h3 style="color:var(--danger)">本次错误: ${currentIncorrect.length} 个</h3>`;
+            if(!isReviewMode) msg.innerHTML += '<p style="font-size:0.9em; color:#666;">(已自动加入错题本)</p>';
+
+            currentIncorrect.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'result-item';
+                div.innerHTML = `
+                    <div style="color:#666; font-size:12px;">${item.pos}, ${item.meaning}</div>
+                    <div>Word: <span class="word-highlight">${item.word}</span></div>
+                    <div style="font-family:monospace;">Spelled: ${item.spelledRaw}</div>
+                `;
+                list.appendChild(div);
+            });
+        }
+        updateStorageStatus();
+    }
+
+    // --- LocalStorage 管理 ---
+    function getStoredWords() {
+        const str = localStorage.getItem(STORAGE_KEY);
+        return str ? JSON.parse(str) : [];
+    }
+
+    function saveToLocalStorage(newItem) {
+        let list = getStoredWords();
+        // 简单的去重逻辑：检查单词拼写是否一致
+        const exists = list.some(w => w.word.toLowerCase() === newItem.word.toLowerCase());
+        if (!exists) {
+            list.push(newItem);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        }
+    }
+
+    function updateStorageStatus() {
+        const list = getStoredWords();
+        const el = document.getElementById('storage-status');
+        el.innerText = `当前错题本: ${list.length} 个单词`;
+    }
+
+    function startReview() {
+        const list = getStoredWords();
+        if (list.length === 0) {
+            alert("错题本是空的！先去测试一些新词吧。");
+            return;
+        }
+        // 打乱顺序 (Fisher-Yates Shuffle)
+        for (let i = list.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [list[i], list[j]] = [list[j], list[i]];
+        }
+        
+        startTest(list, true);
+    }
+
+    function clearStorage() {
+        if (confirm("确定要清空所有错题记录吗？此操作无法撤销。")) {
+            localStorage.removeItem(STORAGE_KEY);
+            updateStorageStatus();
+            alert("错题本已清空。");
+        }
+    }
+
+    function goHome() {
+        document.getElementById('result-page').classList.add('hidden');
+        document.getElementById('setup-page').classList.remove('hidden');
+        document.getElementById('raw-input').value = '';
+        updateStorageStatus();
+    }
+
+    function quitGame() {
+        if(confirm("确定要退出当前测试吗？进度将丢失。")) {
+            goHome();
+            document.getElementById('game-page').classList.add('hidden');
+        }
+    }
+
+    // 绑定回车键
+    document.getElementById('user-answer').addEventListener("keypress", function(event) {
+        if (event.key === "Enter") {
+            checkAnswer();
+        }
+    });
+
+</script>
+
+</body>
+</html>
